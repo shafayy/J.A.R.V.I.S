@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>J.A.R.V.I.S — Beta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --arc:        #00c8ff;
+    --arc-dim:    #0077aa;
+    --arc-glow:   #00eeff;
+    --arc-deep:   #003a55;
+    --bg:         #000d14;
+    --bg2:        #001824;
+    --panel:      rgba(0,25,40,0.85);
+    --border:     rgba(0,200,255,0.18);
+    --text:       #c8f0ff;
+    --text-dim:   #5a9ab5;
+    --danger:     #ff4466;
+    --font-hud:   'Orbitron', monospace;
+    --font-mono:  'Share Tech Mono', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    overflow: hidden;
+  }
+
+  /* ── BACKGROUND GRID ────────────────────────────────────────────────────── */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(0,200,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,200,255,0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    animation: gridPulse 8s ease-in-out infinite;
+  }
+  @keyframes gridPulse {
+    0%,100% { opacity: 0.5; }
+    50%      { opacity: 1;   }
+  }
+
+  /* ── SCAN LINE ──────────────────────────────────────────────────────────── */
+  .scan-line {
+    position: fixed; left: 0; right: 0; height: 2px; z-index: 1;
+    background: linear-gradient(90deg, transparent, var(--arc), var(--arc-glow), var(--arc), transparent);
+    opacity: 0.4;
+    animation: scan 6s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes scan { from { top: -2px; } to { top: 100vh; } }
+
+  /* ── CORNER DECORATIONS ─────────────────────────────────────────────────── */
+  .corner { position: fixed; width: 60px; height: 60px; z-index: 2; pointer-events: none; }
+  .corner::before, .corner::after {
+    content: ''; position: absolute;
+    background: var(--arc);
+    opacity: 0.7;
+    animation: cornerPulse 3s ease-in-out infinite;
+  }
+  .corner::before { width: 2px; height: 30px; }
+  .corner::after  { width: 30px; height: 2px; }
+  .corner.tl { top: 16px; left: 16px; }
+  .corner.tl::before { top: 0; left: 0; }
+  .corner.tl::after  { top: 0; left: 0; }
+  .corner.tr { top: 16px; right: 16px; }
+  .corner.tr::before { top: 0; right: 0; }
+  .corner.tr::after  { top: 0; right: 0; }
+  .corner.bl { bottom: 16px; left: 16px; }
+  .corner.bl::before { bottom: 0; left: 0; }
+  .corner.bl::after  { bottom: 0; left: 0; }
+  .corner.br { bottom: 16px; right: 16px; }
+  .corner.br::before { bottom: 0; right: 0; }
+  .corner.br::after  { bottom: 0; right: 0; }
+  @keyframes cornerPulse {
+    0%,100% { opacity: 0.5; } 50% { opacity: 1; }
+  }
+
+  /* ── ARC REACTOR ORB ────────────────────────────────────────────────────── */
+  .arc-orb {
+    position: fixed; top: 28px; left: 50%; transform: translateX(-50%);
+    width: 48px; height: 48px; z-index: 10;
+  }
+  .arc-orb .ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 1.5px solid var(--arc);
+    animation: orbSpin 4s linear infinite;
+  }
+  .arc-orb .ring:nth-child(2) {
+    inset: 6px; border-color: var(--arc-glow);
+    animation-duration: 2.5s; animation-direction: reverse;
+  }
+  .arc-orb .core {
+    position: absolute; inset: 14px; border-radius: 50%;
+    background: radial-gradient(circle, var(--arc-glow), var(--arc-dim));
+    box-shadow: 0 0 12px var(--arc), 0 0 24px var(--arc-dim), 0 0 40px rgba(0,200,255,0.3);
+    animation: coreGlow 2s ease-in-out infinite;
+  }
+  @keyframes orbSpin  { to { transform: rotate(360deg); } }
+  @keyframes coreGlow {
+    0%,100% { box-shadow: 0 0 12px var(--arc), 0 0 24px var(--arc-dim); }
+    50%     { box-shadow: 0 0 20px var(--arc-glow), 0 0 40px var(--arc), 0 0 60px rgba(0,200,255,0.4); }
+  }
+
+  /* ── LAYOUT ─────────────────────────────────────────────────────────────── */
+  #app {
+    position: relative; z-index: 5;
+    display: flex; flex-direction: column;
+    height: 100vh; max-width: 860px;
+    margin: 0 auto; padding: 0 20px;
+  }
+
+  /* ── HEADER ─────────────────────────────────────────────────────────────── */
+  header {
+    padding: 20px 0 12px;
+    display: flex; flex-direction: column; align-items: center;
+    gap: 4px;
+  }
+  .jarvis-title {
+    font-family: var(--font-hud);
+    font-size: clamp(18px, 4vw, 28px);
+    font-weight: 900;
+    letter-spacing: 0.35em;
+    color: var(--arc-glow);
+    text-shadow: 0 0 20px var(--arc), 0 0 40px var(--arc-dim);
+    animation: titleGlow 3s ease-in-out infinite;
+  }
+  @keyframes titleGlow {
+    0%,100% { text-shadow: 0 0 20px var(--arc), 0 0 40px var(--arc-dim); }
+    50%     { text-shadow: 0 0 30px var(--arc-glow), 0 0 60px var(--arc), 0 0 80px rgba(0,200,255,0.3); }
+  }
+  .jarvis-sub {
+    font-family: var(--font-hud);
+    font-size: 9px; letter-spacing: 0.3em;
+    color: var(--text-dim); opacity: 0.8;
+  }
+  .status-bar {
+    display: flex; gap: 20px; align-items: center;
+    margin-top: 8px; font-size: 10px;
+    color: var(--text-dim); letter-spacing: 0.1em;
+  }
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--arc);
+    box-shadow: 0 0 6px var(--arc);
+    animation: dotBlink 2s ease-in-out infinite;
+    display: inline-block; margin-right: 5px;
+  }
+  @keyframes dotBlink {
+    0%,100% { opacity: 1; } 50% { opacity: 0.3; }
+  }
+
+  /* ── DIVIDER ────────────────────────────────────────────────────────────── */
+  .hud-divider {
+    height: 1px; width: 100%;
+    background: linear-gradient(90deg, transparent, var(--arc), var(--arc-glow), var(--arc), transparent);
+    opacity: 0.4; margin: 6px 0;
+    position: relative;
+  }
+  .hud-divider::after {
+    content: ''; position: absolute;
+    left: 50%; top: -2px; transform: translateX(-50%);
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--arc-glow);
+    box-shadow: 0 0 8px var(--arc-glow);
+  }
+
+  /* ── MESSAGES ───────────────────────────────────────────────────────────── */
+  #messages {
+    flex: 1; overflow-y: auto;
+    padding: 12px 0 8px;
+    display: flex; flex-direction: column; gap: 12px;
+    scrollbar-width: thin; scrollbar-color: var(--arc-dim) transparent;
+  }
+  #messages::-webkit-scrollbar { width: 4px; }
+  #messages::-webkit-scrollbar-thumb { background: var(--arc-dim); border-radius: 2px; }
+
+  .msg {
+    display: flex; gap: 10px; align-items: flex-start;
+    animation: msgIn 0.3s ease-out both;
+  }
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .msg.user  { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-hud); font-size: 9px; font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+  .avatar.jarvis {
+    background: radial-gradient(circle, var(--arc-deep), #000d1a);
+    border: 1px solid var(--arc);
+    color: var(--arc-glow);
+    box-shadow: 0 0 10px rgba(0,200,255,0.3);
+  }
+  .avatar.user-av {
+    background: radial-gradient(circle, #001a2e, #000810);
+    border: 1px solid var(--arc-dim);
+    color: var(--text-dim);
+  }
+
+  .bubble {
+    max-width: 75%; padding: 10px 14px;
+    border-radius: 2px; font-size: 13px; line-height: 1.65;
+    position: relative;
+  }
+  .msg.jarvis .bubble {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--arc);
+    color: var(--text);
+    box-shadow: 0 0 20px rgba(0,200,255,0.05), inset 0 0 20px rgba(0,200,255,0.03);
+  }
+  .msg.jarvis .bubble::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, var(--arc), transparent);
+    opacity: 0.5;
+  }
+  .msg.user .bubble {
+    background: rgba(0,200,255,0.06);
+    border: 1px solid rgba(0,200,255,0.2);
+    border-right: 2px solid var(--arc-dim);
+    color: var(--text);
+  }
+  .msg-label {
+    font-family: var(--font-hud); font-size: 8px;
+    letter-spacing: 0.2em; color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+  .msg.user .msg-label { text-align: right; }
+
+  /* typing dots */
+  .typing-dots { display: flex; gap: 5px; padding: 4px 0; }
+  .typing-dots span {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--arc);
+    animation: typingDot 1.2s ease-in-out infinite;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typingDot {
+    0%,80%,100% { opacity: 0.2; transform: scale(0.8); }
+    40%         { opacity: 1;   transform: scale(1.2); }
+  }
+
+  /* ── INPUT AREA ─────────────────────────────────────────────────────────── */
+  .input-zone {
+    padding: 10px 0 18px;
+    position: relative;
+  }
+  .input-wrapper {
+    display: flex; gap: 10px; align-items: flex-end;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-bottom: 2px solid var(--arc-dim);
+    padding: 10px 12px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    position: relative;
+  }
+  .input-wrapper::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--arc), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .input-wrapper:focus-within {
+    border-color: var(--arc);
+    border-bottom-color: var(--arc-glow);
+    box-shadow: 0 0 20px rgba(0,200,255,0.15);
+  }
+  .input-wrapper:focus-within::before { opacity: 0.6; }
+
+  #userInput {
+    flex: 1; background: none; border: none; outline: none;
+    font-family: var(--font-mono); font-size: 13px;
+    color: var(--text); resize: none;
+    max-height: 120px; line-height: 1.5;
+    scrollbar-width: thin; scrollbar-color: var(--arc-dim) transparent;
+  }
+  #userInput::placeholder { color: var(--text-dim); opacity: 0.5; }
+
+  #sendBtn {
+    background: none; border: 1px solid var(--arc-dim);
+    color: var(--arc); cursor: pointer;
+    padding: 6px 12px;
+    font-family: var(--font-hud); font-size: 10px; letter-spacing: 0.15em;
+    transition: all 0.2s; white-space: nowrap;
+    position: relative; overflow: hidden;
+  }
+  #sendBtn::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: var(--arc);
+    transform: scaleX(0); transform-origin: left;
+    transition: transform 0.2s;
+    z-index: -1;
+  }
+  #sendBtn:hover { color: #000; border-color: var(--arc); }
+  #sendBtn:hover::before { transform: scaleX(1); }
+  #sendBtn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .input-hint {
+    font-size: 9px; color: var(--text-dim); opacity: 0.5;
+    margin-top: 5px; letter-spacing: 0.1em;
+    display: flex; justify-content: space-between;
+  }
+
+  /* ── WELCOME ────────────────────────────────────────────────────────────── */
+  .welcome {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; flex: 1; gap: 24px;
+    animation: fadeIn 1s ease-out both;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .welcome-orb {
+    width: 100px; height: 100px; position: relative;
+  }
+  .welcome-orb .w-ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 1.5px solid rgba(0,200,255,0.4);
+    animation: orbSpin 6s linear infinite;
+  }
+  .welcome-orb .w-ring:nth-child(2) {
+    inset: 10px; border-color: rgba(0,238,255,0.5);
+    animation-duration: 4s; animation-direction: reverse;
+  }
+  .welcome-orb .w-ring:nth-child(3) {
+    inset: 20px; border-color: rgba(0,200,255,0.6);
+    animation-duration: 3s;
+  }
+  .welcome-orb .w-core {
+    position: absolute; inset: 32px; border-radius: 50%;
+    background: radial-gradient(circle, var(--arc-glow), var(--arc));
+    box-shadow: 0 0 20px var(--arc), 0 0 40px var(--arc-dim), 0 0 80px rgba(0,200,255,0.2);
+    animation: coreGlow 2s ease-in-out infinite;
+  }
+
+  .welcome-text {
+    text-align: center;
+    font-family: var(--font-hud); font-size: 11px;
+    letter-spacing: 0.2em; color: var(--text-dim); line-height: 2;
+  }
+  .welcome-text strong {
+    display: block; font-size: 14px; color: var(--arc);
+    letter-spacing: 0.3em; margin-bottom: 4px;
+  }
+  .suggestions {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    max-width: 600px;
+  }
+  .suggestion {
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    background: rgba(0,200,255,0.04);
+    color: var(--text-dim); font-size: 11px;
+    cursor: pointer; transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+  .suggestion:hover {
+    border-color: var(--arc); color: var(--arc);
+    background: rgba(0,200,255,0.08);
+    box-shadow: 0 0 10px rgba(0,200,255,0.1);
+  }
+
+  /* ── HUD ELEMENTS ───────────────────────────────────────────────────────── */
+  .hud-bottom {
+    position: fixed; bottom: 12px; left: 20px;
+    font-size: 9px; color: var(--text-dim); opacity: 0.4;
+    letter-spacing: 0.1em;
+    font-family: var(--font-hud);
+  }
+  .hud-bottom-r {
+    position: fixed; bottom: 12px; right: 20px;
+    font-size: 9px; color: var(--text-dim); opacity: 0.4;
+    letter-spacing: 0.1em;
+    font-family: var(--font-hud);
+  }
+
+  /* ── MARKDOWN BASIC ─────────────────────────────────────────────────────── */
+  .bubble code {
+    background: rgba(0,200,255,0.1);
+    border: 1px solid rgba(0,200,255,0.2);
+    padding: 1px 5px; font-family: var(--font-mono); font-size: 12px;
+    color: var(--arc-glow);
+  }
+  .bubble pre {
+    background: rgba(0,10,20,0.8);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--arc-dim);
+    padding: 10px 12px; margin: 8px 0;
+    overflow-x: auto; font-size: 12px;
+    scrollbar-width: thin; scrollbar-color: var(--arc-dim) transparent;
+  }
+  .bubble pre code { background: none; border: none; padding: 0; }
+  .bubble strong { color: var(--arc-glow); font-weight: 600; }
+  .bubble em     { color: var(--text-dim); font-style: italic; }
+  .bubble ul, .bubble ol { padding-left: 18px; margin: 6px 0; }
+  .bubble li { margin: 3px 0; }
+  .bubble p  { margin: 6px 0; }
+  .bubble p:first-child { margin-top: 0; }
+  .bubble p:last-child  { margin-bottom: 0; }
+  .bubble h1,.bubble h2,.bubble h3 {
+    font-family: var(--font-hud); color: var(--arc);
+    letter-spacing: 0.1em; margin: 10px 0 4px;
+  }
+
+  /* mobile */
+  @media (max-width: 600px) {
+    .jarvis-title { font-size: 18px; letter-spacing: 0.2em; }
+    .bubble { max-width: 88%; font-size: 12px; }
+    .hud-bottom, .hud-bottom-r { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="scan-line"></div>
+<div class="corner tl"></div>
+<div class="corner tr"></div>
+<div class="corner bl"></div>
+<div class="corner br"></div>
+<div class="arc-orb">
+  <div class="ring"></div>
+  <div class="ring"></div>
+  <div class="core"></div>
+</div>
+
+<div class="hud-bottom">SYS:ONLINE // GEMINI-2.0-FLASH // β</div>
+<div class="hud-bottom-r" id="clock"></div>
+
+<div id="app">
+  <header>
+    <div style="height:50px"></div>
+    <div class="jarvis-title">J.A.R.V.I.S</div>
+    <div class="jarvis-sub">JUST A RATHER VERY INTELLIGENT SYSTEM — BETA</div>
+    <div class="status-bar">
+      <span><span class="status-dot"></span>SYSTEMS NOMINAL</span>
+      <span>//</span>
+      <span>STARK INDUSTRIES PROTOCOL</span>
+      <span>//</span>
+      <span>v0.1-β</span>
+    </div>
+  </header>
+
+  <div class="hud-divider"></div>
+
+  <div id="messages">
+    <div class="welcome" id="welcome">
+      <div class="welcome-orb">
+        <div class="w-ring"></div>
+        <div class="w-ring"></div>
+        <div class="w-ring"></div>
+        <div class="w-core"></div>
+      </div>
+      <div class="welcome-text">
+        <strong>INITIALISING JARVIS INTERFACE</strong>
+        Good day. All systems are operational.<br>
+        How may I be of assistance?
+      </div>
+      <div class="suggestions">
+        <div class="suggestion" onclick="prefill('What can you help me with?')">SYSTEM CAPABILITIES</div>
+        <div class="suggestion" onclick="prefill('Summarise the latest in AI')">AI BRIEFING</div>
+        <div class="suggestion" onclick="prefill('Help me plan my day')">SCHEDULE ASSIST</div>
+        <div class="suggestion" onclick="prefill('Draft a professional email for me')">COMMS DRAFT</div>
+        <div class="suggestion" onclick="prefill('Explain quantum computing simply')">KNOWLEDGE BASE</div>
+        <div class="suggestion" onclick="prefill('Run a quick analysis on my idea')">IDEA ANALYSIS</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-divider"></div>
+
+  <div class="input-zone">
+    <div class="input-wrapper">
+      <textarea id="userInput" rows="1" placeholder="Enter command, sir..." maxlength="4000"></textarea>
+      <button id="sendBtn" onclick="sendMessage()">SEND ▶</button>
+    </div>
+    <div class="input-hint">
+      <span>↵ ENTER TO SEND &nbsp;·&nbsp; SHIFT+↵ FOR NEW LINE</span>
+      <span id="charCount">0 / 4000</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── State ─────────────────────────────────────────────────────────────────
+  const history = [];   // [{role:'user'|'assistant', content:'...'}]
+  let isStreaming = false;
+
+  // ── Clock ─────────────────────────────────────────────────────────────────
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toISOString().replace('T',' // ').substring(0,22) + ' UTC';
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // ── Auto-resize textarea ──────────────────────────────────────────────────
+  const input = document.getElementById('userInput');
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    document.getElementById('charCount').textContent = `${input.value.length} / 4000`;
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+
+  // ── Prefill ───────────────────────────────────────────────────────────────
+  function prefill(text) {
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+  }
+
+  // ── Simple markdown renderer ──────────────────────────────────────────────
+  function renderMarkdown(text) {
+    return text
+      .replace(/```(\w*)\n?([\s\S]*?)```/g, (_,lang,code) =>
+        `<pre><code class="lang-${lang}">${escHtml(code.trim())}</code></pre>`)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g,     '<em>$1</em>')
+      .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+      .replace(/^## (.+)$/gm,  '<h2>$1</h2>')
+      .replace(/^# (.+)$/gm,   '<h1>$1</h1>')
+      .replace(/^[-*] (.+)$/gm, '<li>$1</li>')
+      .replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>')
+      .replace(/\n\n+/g, '</p><p>')
+      .replace(/\n/g, '<br>')
+      .replace(/^(?!<[hup]|<pre)(.+)/, '<p>$1</p>');
+  }
+  function escHtml(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── Append message bubble ─────────────────────────────────────────────────
+  function appendMsg(role, content, streaming = false) {
+    const welcome = document.getElementById('welcome');
+    if (welcome) welcome.remove();
+
+    const msgs = document.getElementById('messages');
+    const div  = document.createElement('div');
+    div.className = `msg ${role === 'user' ? 'user' : 'jarvis'}`;
+
+    const avatarText = role === 'user' ? 'YOU' : 'J.A.R';
+    const avatarClass = role === 'user' ? 'user-av' : 'jarvis';
+    const label = role === 'user' ? 'OPERATOR' : 'J.A.R.V.I.S';
+
+    div.innerHTML = `
+      <div class="avatar ${avatarClass}">${avatarText}</div>
+      <div>
+        <div class="msg-label">${label}</div>
+        <div class="bubble" id="${streaming ? 'streaming-bubble' : ''}">
+          ${streaming
+            ? '<div class="typing-dots"><span></span><span></span><span></span></div>'
+            : (role === 'user' ? escHtml(content) : renderMarkdown(content))
+          }
+        </div>
+      </div>`;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+    return div;
+  }
+
+  // ── Send ──────────────────────────────────────────────────────────────────
+  async function sendMessage() {
+    const text = input.value.trim();
+    if (!text || isStreaming) return;
+
+    isStreaming = true;
+    document.getElementById('sendBtn').disabled = true;
+    input.value = '';
+    input.style.height = 'auto';
+    document.getElementById('charCount').textContent = '0 / 4000';
+
+    // User bubble
+    appendMsg('user', text);
+    history.push({ role: 'user', content: text });
+
+    // JARVIS streaming bubble
+    appendMsg('jarvis', '', true);
+    const bubble = document.getElementById('streaming-bubble');
+    bubble.removeAttribute('id');
+    bubble.innerHTML = '';
+
+    let fullText = '';
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, history: history.slice(0, -1) })
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        bubble.innerHTML = `<span style="color:var(--danger)">[ERROR] ${escHtml(err.error || 'Unknown error')}</span>`;
+        isStreaming = false;
+        document.getElementById('sendBtn').disabled = false;
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const data = line.slice(6).trim();
+          if (data === '[DONE]') break;
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed.error) {
+              bubble.innerHTML = `<span style="color:var(--danger)">[ERROR] ${escHtml(parsed.error)}</span>`;
+              fullText = '';
+              break;
+            }
+            if (parsed.text) {
+              fullText += parsed.text;
+              bubble.innerHTML = renderMarkdown(fullText);
+              document.getElementById('messages').scrollTop = 999999;
+            }
+          } catch { /* partial JSON, skip */ }
+        }
+      }
+
+      if (fullText) {
+        history.push({ role: 'assistant', content: fullText });
+      }
+
+    } catch (err) {
+      bubble.innerHTML = `<span style="color:var(--danger)">[CONNECTION ERROR] ${escHtml(err.message)}</span>`;
+    }
+
+    isStreaming = false;
+    document.getElementById('sendBtn').disabled = false;
+    input.focus();
+  }
+</script>
+</body>
+</html>
